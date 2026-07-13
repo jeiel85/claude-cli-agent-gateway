@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Claude CLI Agent Gateway</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="app-header">
+    <h1>Claude CLI Agent Gateway</h1>
+    <span id="agent-status" class="badge badge-unknown">확인 중…</span>
+  </header>
+
+  <main class="layout">
+    <section class="composer" id="composer">
+      <label for="workspace-select">Workspace</label>
+      <select id="workspace-select"></select>
+
+      <label for="profile-select">Profile</label>
+      <select id="profile-select">
+        <option value="quick">quick</option>
+        <option value="standard" selected>standard</option>
+        <option value="deep">deep</option>
+      </select>
+
+      <label for="question-input">질문</label>
+      <textarea id="question-input" rows="5" maxlength="20000"
+        placeholder="이 코드베이스에 대해 무엇이든 물어보세요…"></textarea>
+
+      <div class="composer-actions">
+        <button id="submit-btn" type="button">질문 제출</button>
+        <button id="cancel-btn" type="button" class="danger" hidden>취소</button>
+      </div>
+    </section>
+
+    <section class="run-state" id="run-state" hidden>
+      <div class="status-row">
+        <span id="job-status" class="badge badge-queued">queued</span>
+        <span id="queue-position"></span>
+      </div>
+
+      <ol id="timeline" class="timeline"></ol>
+
+      <div id="final-result" class="final-result" hidden>
+        <h2>답변</h2>
+        <div id="final-markdown" class="markdown"></div>
+
+        <div id="evidence-block" hidden>
+          <h3>근거</h3>
+          <ul id="evidence-list"></ul>
+        </div>
+
+        <div id="uncertainties-block" hidden>
+          <h3>불확실한 부분</h3>
+          <ul id="uncertainties-list"></ul>
+        </div>
+      </div>
+
+      <div id="error-result" class="error-result" hidden></div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

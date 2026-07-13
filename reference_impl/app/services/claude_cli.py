@@ -2,22 +2,27 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
 import shutil
+import sys
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Awaitable, Callable
 
 import psutil
 
 from app.models import AgentEvent, RunProfile, Workspace
-from app.services.event_parser import StreamEventParser
+from app.services.event_parser import StreamEventParser, redact
 
 EventSink = Callable[[AgentEvent], Awaitable[None]]
+
+_VERSION_RE = re.compile(r"(\d+)\.(\d+)\.(\d+)")
 
 
 @dataclass(frozen=True)
 class ClaudeCliConfig:
     executable: str = "claude"
+    minimum_version: str = "0.0.0"
     model: str = "sonnet"
     safe_mode: bool = True
     tools: tuple[str, ...] = ("Read", "Grep", "Glob")
@@ -26,17 +31,82 @@ class ClaudeCliConfig:
     )
 
 
+class ClaudeCliVersionError(RuntimeError):
+    pass
+
+
+class ClaudeCliError(RuntimeError):
+    """Carries a stable error code (see docs/05_HTTP_API_AND_SSE.md #7) plus
+    a bounded, redacted-at-source diagnostic detail (stderr tail).
+
+    ``already_emitted`` is True when a "job.failed" AgentEvent for this same
+    failure was already pushed through the event sink (i.e. it came from a
+    parsed CLI result event) - callers must not emit a second, duplicate one.
+    """
+
+    def __init__(self, code: str, detail: str = "", *, already_emitted: bool = False) -> None:
+        super().__init__(f"{code}: {detail}" if detail else code)
+        self.code = code
+        self.detail = detail
+        self.already_emitted = already_emitted
+
+
+_RATE_LIMIT_MARKERS = ("rate limit", "rate_limit", "usage limit", "429")
+
+
+def _looks_like_rate_limit(text: str) -> bool:
+    lowered = text.lower()
+    return any(marker in lowered for marker in _RATE_LIMIT_MARKERS)
+
+
 class ClaudeCliProvider:
     def __init__(self, config: ClaudeCliConfig) -> None:
         self.config = config
         self.parser = StreamEventParser()
         self._processes: dict[str, asyncio.subprocess.Process] = {}
 
-    def resolve_executable(self) -> str:
-        path = shutil.which(self.config.executable)
+    def resolve_executable(self) -> list[str]:
+        """Return the argv prefix used to invoke the CLI.
+
+        A ``.py`` executable name is run through the current interpreter so
+        tests can point this at ``tests/fake_claude.py`` without relying on
+        script-file associations (notably absent on Windows).
+        """
+        exe = self.config.executable
+        if exe.endswith(".py"):
+            return [sys.executable, exe]
+        path = shutil.which(exe)
         if not path:
-            raise RuntimeError(f"Claude CLI not found: {self.config.executable}")
-        return path
+            raise RuntimeError(f"Claude CLI not found: {exe}")
+        return [path]
+
+    @staticmethod
+    def parse_version(text: str) -> tuple[int, int, int]:
+        match = _VERSION_RE.search(text)
+        if not match:
+            raise ClaudeCliVersionError(f"cannot parse Claude CLI version from output: {text!r}")
+        major, minor, patch = match.groups()
+        return (int(major), int(minor), int(patch))
+
+    def check_version(self, version: tuple[int, int, int]) -> None:
+        minimum = self.parse_version(self.config.minimum_version)
+        if version < minimum:
+            raise ClaudeCliVersionError(
+                f"Claude CLI {'.'.join(map(str, version))} is older than the "
+                f"required minimum {self.config.minimum_version}"
+            )
+
+    async def probe_version(self) -> tuple[int, int, int]:
+        cmd = [*self.resolve_executable(), "--version"]
+        proc = await asyncio.create_subprocess_exec(
+            *cmd,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+            env=self.build_environment(),
+        )
+        stdout, stderr = await proc.communicate()
+        text = stdout.decode("utf-8", "replace") + stderr.decode("utf-8", "replace")
+        return self.parse_version(text)
 
     def build_command(
         self,
@@ -46,7 +116,7 @@ class ClaudeCliProvider:
         system_prompt_file: Path,
     ) -> list[str]:
         cmd = [
-            self.resolve_executable(),
+            *self.resolve_executable(),
             "-p",
             "--output-format", "stream-json",
             "--verbose",
@@ -113,6 +183,7 @@ class ClaudeCliProvider:
 
         stderr_task = asyncio.create_task(self._consume_stderr(proc.stderr))
         final_text = ""
+        failure: AgentEvent | None = None
         total_bytes = 0
         try:
             async with asyncio.timeout(profile.timeout_seconds):
@@ -122,17 +193,31 @@ class ClaudeCliProvider:
                         break
                     total_bytes += len(line)
                     if total_bytes > profile.max_output_bytes:
-                        raise RuntimeError("OUTPUT_LIMIT_EXCEEDED")
+                        raise ClaudeCliError("OUTPUT_LIMIT_EXCEEDED")
                     raw, events = self.parser.parse_line(line)
                     for event in events:
                         await sink(event)
                         if event.type == "job.completed":
                             final_text = str(event.payload.get("result") or "")
+                        elif event.type == "job.failed":
+                            failure = event
                 code = await proc.wait()
+                stderr_text = redact((await stderr_task)[:4000])
+                if failure is not None:
+                    message = str(failure.payload.get("message") or "")
+                    if _looks_like_rate_limit(message) or _looks_like_rate_limit(stderr_text):
+                        raise ClaudeCliError(
+                            "AGENT_RATE_LIMITED", message or stderr_text, already_emitted=True
+                        )
+                    raise ClaudeCliError(
+                        str(failure.payload.get("code") or "AGENT_ERROR"), message, already_emitted=True
+                    )
                 if code != 0:
-                    raise RuntimeError(f"PROCESS_EXIT_NONZERO:{code}")
+                    if _looks_like_rate_limit(stderr_text) or _looks_like_rate_limit(final_text):
+                        raise ClaudeCliError("AGENT_RATE_LIMITED", stderr_text)
+                    raise ClaudeCliError("PROCESS_EXIT_NONZERO", f"exit={code} stderr={stderr_text}")
                 if not final_text.strip():
-                    raise RuntimeError("RESULT_EVENT_MISSING")
+                    raise ClaudeCliError("RESULT_EVENT_MISSING", stderr_text)
                 return final_text
         except (TimeoutError, asyncio.CancelledError):
             await self._terminate_tree(proc.pid)
@@ -142,7 +227,8 @@ class ClaudeCliProvider:
             raise
         finally:
             self._processes.pop(run_id, None)
-            await stderr_task
+            if not stderr_task.done():
+                stderr_task.cancel()
 
     async def cancel(self, run_id: str) -> None:
         proc = self._processes.get(run_id)
@@ -150,16 +236,18 @@ class ClaudeCliProvider:
             await self._terminate_tree(proc.pid)
 
     @staticmethod
-    async def _consume_stderr(stream: asyncio.StreamReader) -> None:
-        retained = 0
+    async def _consume_stderr(stream: asyncio.StreamReader, cap: int = 2 * 1024 * 1024) -> str:
+        chunks: list[bytes] = []
+        total = 0
         while True:
             chunk = await stream.read(4096)
             if not chunk:
-                return
-            retained += len(chunk)
-            if retained > 2 * 1024 * 1024:
-                # Continue draining without retaining content.
-                retained = 2 * 1024 * 1024
+                break
+            if total < cap:
+                keep = chunk[: cap - total]
+                chunks.append(keep)
+                total += len(keep)
+        return b"".join(chunks).decode("utf-8", "replace")
 
     @staticmethod
     async def _terminate_tree(pid: int) -> None:

@@ -2,6 +2,7 @@
 __pycache__/
 *.py[cod]
 *$py.class
+*.egg-info/
 
 # Environments
 .env
@@ -9,6 +10,9 @@ __pycache__/
 env/
 venv/
 ENV/
+
+# Runtime data (job store, per-run working dirs)
+data/
 
 # Databases
 *.db
