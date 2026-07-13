@@ -1,0 +1,130 @@
+[
+  {
+    "path": "README.md",
+    "bytes": 2682
+  },
+  {
+    "path": "config/config.example.yaml",
+    "bytes": 1258
+  },
+  {
+    "path": "docs/00_EXECUTIVE_SUMMARY.md",
+    "bytes": 2784
+  },
+  {
+    "path": "docs/01_SCOPE_AND_OPERATING_MODES.md",
+    "bytes": 2812
+  },
+  {
+    "path": "docs/02_SYSTEM_ARCHITECTURE.md",
+    "bytes": 2855
+  },
+  {
+    "path": "docs/03_RUNTIME_SEQUENCE.md",
+    "bytes": 2601
+  },
+  {
+    "path": "docs/04_CLAUDE_CLI_ADAPTER.md",
+    "bytes": 4595
+  },
+  {
+    "path": "docs/05_HTTP_API_AND_SSE.md",
+    "bytes": 2718
+  },
+  {
+    "path": "docs/06_QUEUE_CONCURRENCY_AND_CANCELLATION.md",
+    "bytes": 2400
+  },
+  {
+    "path": "docs/07_SECURITY_MODEL.md",
+    "bytes": 3234
+  },
+  {
+    "path": "docs/08_DATA_MODEL.md",
+    "bytes": 1909
+  },
+  {
+    "path": "docs/09_CONFIGURATION.md",
+    "bytes": 1311
+  },
+  {
+    "path": "docs/10_WINDOWS_DEPLOYMENT.md",
+    "bytes": 1797
+  },
+  {
+    "path": "docs/11_OBSERVABILITY_AND_OPERATIONS.md",
+    "bytes": 1561
+  },
+  {
+    "path": "docs/12_TEST_STRATEGY.md",
+    "bytes": 1792
+  },
+  {
+    "path": "docs/13_IMPLEMENTATION_GOALS.md",
+    "bytes": 2912
+  },
+  {
+    "path": "docs/14_MIGRATION_FROM_EXISTING_PROJECT.md",
+    "bytes": 2227
+  },
+  {
+    "path": "docs/15_RISK_REGISTER.md",
+    "bytes": 1553
+  },
+  {
+    "path": "docs/16_OFFICIAL_REFERENCES.md",
+    "bytes": 1372
+  },
+  {
+    "path": "reference_impl/README.md",
+    "bytes": 446
+  },
+  {
+    "path": "reference_impl/app/__init__.py",
+    "bytes": 0
+  },
+  {
+    "path": "reference_impl/app/main.py",
+    "bytes": 3291
+  },
+  {
+    "path": "reference_impl/app/models.py",
+    "bytes": 969
+  },
+  {
+    "path": "reference_impl/app/security/__init__.py",
+    "bytes": 0
+  },
+  {
+    "path": "reference_impl/app/security/workspace_policy.py",
+    "bytes": 1262
+  },
+  {
+    "path": "reference_impl/app/services/__init__.py",
+    "bytes": 0
+  },
+  {
+    "path": "reference_impl/app/services/claude_cli.py",
+    "bytes": 6403
+  },
+  {
+    "path": "reference_impl/app/services/event_parser.py",
+    "bytes": 2069
+  },
+  {
+    "path": "reference_impl/app/services/job_manager.py",
+    "bytes": 4459
+  },
+  {
+    "path": "reference_impl/pyproject.toml",
+    "bytes": 340
+  },
+  {
+    "path": "reference_impl/tests/test_event_parser.py",
+    "bytes": 595
+  },
+  {
+    "path": "schemas/agent-result.schema.json",
+    "bytes": 1555
+  }
+]

@@ -1,0 +1,59 @@
+app:
+  name: Claude CLI Agent Gateway
+  mode: PERSONAL_CLI
+  bind_host: 127.0.0.1
+  bind_port: 8080
+  data_dir: C:/ProgramData/AgentGateway/data
+  log_level: INFO
+
+agent:
+  provider: claude_cli
+  claude:
+    executable: claude
+    minimum_version: 2.1.205
+    model: sonnet
+    safe_mode: true
+    no_session_persistence: true
+    tools: [Read, Grep, Glob]
+    allowed_tools: [Read, Grep, Glob]
+    disallowed_tools: [Bash, Edit, Write, NotebookEdit, WebFetch, WebSearch]
+    mcp_enabled: false
+
+queue:
+  max_queued: 20
+  max_concurrency: 1
+
+profiles:
+  quick:
+    max_turns: 8
+    timeout_seconds: 120
+    max_output_bytes: 8388608
+  standard:
+    max_turns: 20
+    timeout_seconds: 300
+    max_output_bytes: 16777216
+  deep:
+    max_turns: 40
+    timeout_seconds: 600
+    max_output_bytes: 33554432
+
+workspaces:
+  - id: example-project
+    name: Example Project
+    roots:
+      - D:/Projects/ExampleProject
+    denied_globs:
+      - "**/.env"
+      - "**/.env.*"
+      - "**/secrets/**"
+      - "**/.git/**"
+      - "**/*.pfx"
+      - "**/*.pem"
+
+retention:
+  attachments_hours: 24
+  content_days: 30
+  diagnostics_days: 7
+
+# Secret values must not be placed here.
+# Inject CLAUDE_CODE_OAUTH_TOKEN from Windows Credential Manager or another secret store.
