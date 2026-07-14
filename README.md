@@ -38,15 +38,25 @@
 
 ## 참고 구현
 
-`reference_impl/`은 설계를 코드로 옮길 때 시작점으로 사용할 수 있는 Python/FastAPI 골격입니다. 완제품은 아니지만 다음 요소를 실제 코드 형태로 고정합니다.
+`reference_impl/`은 설계를 코드로 옮긴 Python/FastAPI 구현입니다. `docs/13_IMPLEMENTATION_GOALS.md` 기준 GOAL 0~8이 구현되어 있습니다.
 
-- CLI 명령 생성
-- `asyncio.create_subprocess_exec` 기반 스트리밍
-- stream-json 이벤트 파싱
-- bounded queue
-- 작업 취소
-- 경로 허용 목록 검증
-- SSE 이벤트 API의 기본 형태
+- 저장소 기반(config/logging/pytest/ruff/mypy)
+- Workspace 레지스트리와 경로 허용 목록 검증
+- Claude CLI probe와 명령 생성
+- `asyncio.create_subprocess_exec` 기반 스트리밍 실행, 취소, 프로세스 트리 종료
+- stream-json 이벤트 파싱과 정규화
+- SQLite 기반 bounded job queue
+- HTTP API와 SSE 이벤트 스트림
+- 구조화 결과 계약(근거·불확실성 필드)
+- Web UI(워크스페이스 선택, 진행 상황, 취소, 최종 결과)
+
+다음은 아직 미구현입니다.
+
+- **GOAL 9 — 인증과 LAN 배포**: 현재 HTTP API/Web UI에는 인증이 없습니다. `bind_host`를 `127.0.0.1`(기본값) 밖으로 열지 마세요.
+- **GOAL 10 — 운영 하드닝**: 메트릭, 보존 정리, 로그 로테이션, 백업/복구 미구현.
+- **GOAL 11 — 선택적 read-only MCP**: GOAL 0~10 완료 전에는 착수하지 않는 것으로 설계되어 있습니다.
+
+실행 방법은 `reference_impl/README.md` 참고.
 
 ## 권장 기술 스택
 
