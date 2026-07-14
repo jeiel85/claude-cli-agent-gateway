@@ -53,6 +53,35 @@ class RetentionSettings(BaseModel):
     attachments_hours: int = 24
     content_days: int = 30
     diagnostics_days: int = 7
+    metadata_days: int = 90
+    cleanup_interval_hours: float = 6.0
+    backup_keep_count: int = 7
+
+
+class ObservabilitySettings(BaseModel):
+    """`metrics_token`, if set, is a secret (see AuthSettings docstring) and must
+    only be supplied via `AGENT_GATEWAY_OBSERVABILITY__METRICS_TOKEN`. Prometheus
+    scrapers cannot do cookie-based login, so /metrics uses a bearer token instead
+    of the owner session (docs/11_OBSERVABILITY_AND_OPERATIONS.md #2)."""
+
+    metrics_token: str | None = None
+
+
+class AuthSettings(BaseModel):
+    """docs/07_SECURITY_MODEL.md #5 + docs/13 GOAL 9: owner login for PERSONAL_CLI
+    mode (OIDC is TEAM_MANAGED-only per docs/01_SCOPE_AND_OPERATING_MODES.md #3.2).
+
+    `owner_password_hash` is a secret and, like `CLAUDE_CODE_OAUTH_TOKEN`, must only
+    be supplied via the `AGENT_GATEWAY_AUTH__OWNER_PASSWORD_HASH` environment
+    variable / secret store - never committed to config.yaml (docs/07 #6). Generate
+    a hash with `python -m app.security.hash_password`.
+    """
+
+    enabled: bool = True
+    session_ttl_hours: float = 12.0
+    cookie_name: str = "agent_gateway_session"
+    cookie_secure: bool = True
+    owner_password_hash: str | None = None
 
 
 class AppMeta(BaseModel):
@@ -62,6 +91,9 @@ class AppMeta(BaseModel):
     bind_port: int = 8080
     data_dir: str = "./data"
     log_level: str = "INFO"
+    # When set, logs also rotate to <log_dir>/gateway.log (docs/10 #3 / docs/13
+    # GOAL 10) instead of relying solely on a service wrapper's own rotation.
+    log_dir: str | None = None
 
 
 _DEFAULT_PROFILES: dict[str, ProfileSettings] = {
@@ -103,6 +135,8 @@ class Settings(BaseSettings):
         )
     )
     retention: RetentionSettings = Field(default_factory=RetentionSettings)
+    auth: AuthSettings = Field(default_factory=AuthSettings)
+    observability: ObservabilitySettings = Field(default_factory=ObservabilitySettings)
 
     @classmethod
     def settings_customise_sources(

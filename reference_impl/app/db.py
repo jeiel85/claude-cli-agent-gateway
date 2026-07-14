@@ -6,11 +6,13 @@ from typing import Any
 
 import aiosqlite
 
-# Schema mirrors docs/08_DATA_MODEL.md. `users`, `conversations`, `messages`,
-# `attachments`, and `audit_logs` are out of scope for GOAL 0-8 (no auth/GOAL 9,
-# no attachment upload, no multi-turn conversations in the first version per
-# docs/06_QUEUE_CONCURRENCY_AND_CANCELLATION.md section 8); `jobs`/`job_events`
-# are the tables those GOALs actually require.
+# Schema mirrors docs/08_DATA_MODEL.md. `conversations`, `messages`, `attachments`,
+# and `audit_logs` remain out of scope (no attachment upload, no multi-turn
+# conversations in the first version per docs/06_QUEUE_CONCURRENCY_AND_CANCELLATION.md
+# section 8); `jobs`/`job_events` and, as of GOAL 9, `sessions` are the tables those
+# GOALs actually require. `sessions` stands in for docs/08's `users` table: this is
+# still single-owner PERSONAL_CLI mode (see app.services.job_manager.OWNER_USER_ID),
+# so there is one fixed user and no separate `users` row to own a session.
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS jobs (
     id TEXT PRIMARY KEY,
@@ -46,6 +48,15 @@ CREATE TABLE IF NOT EXISTS job_events (
     created_at TEXT NOT NULL,
     PRIMARY KEY (job_id, seq)
 );
+
+CREATE TABLE IF NOT EXISTS sessions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    revoked_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 """
 
 _JOB_COLUMNS = (
@@ -122,10 +133,21 @@ class Database:
         cursor = await self.conn.execute("SELECT * FROM jobs WHERE status = 'running'")
         return [dict(r) for r in await cursor.fetchall()]
 
-    async def queue_position(self, created_at: str) -> int:
+    async def queue_position(self, job_id: str, created_at: str) -> int:
+        # `created_at <= ?` alone ties whenever two jobs share a timestamp (real on
+        # Windows, where datetime.now() resolution can be coarser than the
+        # microseconds isoformat() prints) - both would count each other, so
+        # neither gets a well-defined position. SQLite's implicit `rowid` (jobs'
+        # primary key is a TEXT id, so it does not alias rowid) increases strictly
+        # in insertion order regardless of clock resolution - unlike `id`
+        # (UUIDv7), whose trailing random bytes do NOT preserve submission order
+        # for two rows sharing the same millisecond, so it cannot break the tie
+        # correctly on its own.
         cursor = await self.conn.execute(
-            "SELECT COUNT(*) FROM jobs WHERE status = 'queued' AND created_at <= ?",
-            (created_at,),
+            "SELECT COUNT(*) FROM jobs WHERE status = 'queued' "
+            "AND (created_at < ? OR (created_at = ? "
+            "AND rowid <= (SELECT rowid FROM jobs WHERE id = ?)))",
+            (created_at, created_at, job_id),
         )
         row = await cursor.fetchone()
         return int(row[0]) if row else 0
@@ -155,3 +177,84 @@ class Database:
         )
         rows = await cursor.fetchall()
         return [(r["seq"], r["event_type"], json.loads(r["payload_json"])) for r in rows]
+
+    async def insert_session(
+        self, *, session_id: str, user_id: str, created_at: str, expires_at: str
+    ) -> None:
+        await self.conn.execute(
+            "INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)",
+            (session_id, user_id, created_at, expires_at),
+        )
+        await self.conn.commit()
+
+    async def get_session(self, session_id: str) -> dict[str, Any] | None:
+        cursor = await self.conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,))
+        row = await cursor.fetchone()
+        return dict(row) if row else None
+
+    async def revoke_session(self, session_id: str, revoked_at: str) -> None:
+        await self.conn.execute(
+            "UPDATE sessions SET revoked_at = ? WHERE id = ?", (revoked_at, session_id)
+        )
+        await self.conn.commit()
+
+    async def delete_expired_sessions(self, now: str) -> int:
+        cursor = await self.conn.execute(
+            "DELETE FROM sessions WHERE expires_at <= ? OR revoked_at IS NOT NULL", (now,)
+        )
+        await self.conn.commit()
+        return cursor.rowcount
+
+    async def list_recent_failed(self, limit: int) -> list[dict[str, Any]]:
+        cursor = await self.conn.execute(
+            "SELECT * FROM jobs WHERE status = 'failed' ORDER BY finished_at DESC LIMIT ?",
+            (limit,),
+        )
+        return [dict(r) for r in await cursor.fetchall()]
+
+    # --- docs/07_SECURITY_MODEL.md #7 retention windows, applied in
+    # app.services.retention.run_retention_cleanup (docs/13 GOAL 10) ---
+
+    async def clear_diagnostics_before(self, cutoff: str) -> int:
+        cursor = await self.conn.execute(
+            "UPDATE jobs SET error_detail_redacted = NULL "
+            "WHERE finished_at IS NOT NULL AND finished_at <= ? "
+            "AND error_detail_redacted IS NOT NULL",
+            (cutoff,),
+        )
+        await self.conn.commit()
+        return cursor.rowcount
+
+    async def clear_content_before(self, cutoff: str) -> int:
+        # Events (assistant messages, tool summaries) are "content" too, so they
+        # are dropped alongside the job's own question/result fields.
+        await self.conn.execute(
+            "DELETE FROM job_events WHERE job_id IN "
+            "(SELECT id FROM jobs WHERE finished_at IS NOT NULL AND finished_at <= ?)",
+            (cutoff,),
+        )
+        cursor = await self.conn.execute(
+            "UPDATE jobs SET question_text = NULL, result_json = NULL, raw_result_text = NULL "
+            "WHERE finished_at IS NOT NULL AND finished_at <= ? "
+            "AND (question_text IS NOT NULL OR result_json IS NOT NULL "
+            "OR raw_result_text IS NOT NULL)",
+            (cutoff,),
+        )
+        await self.conn.commit()
+        return cursor.rowcount
+
+    async def delete_jobs_before(self, cutoff: str) -> int:
+        await self.conn.execute(
+            "DELETE FROM job_events WHERE job_id IN "
+            "(SELECT id FROM jobs WHERE finished_at IS NOT NULL AND finished_at <= ?)",
+            (cutoff,),
+        )
+        cursor = await self.conn.execute(
+            "DELETE FROM jobs WHERE finished_at IS NOT NULL AND finished_at <= ?", (cutoff,)
+        )
+        await self.conn.commit()
+        return cursor.rowcount
+
+    async def backup_to(self, path: Path) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        await self.conn.execute("VACUUM INTO ?", (str(path),))

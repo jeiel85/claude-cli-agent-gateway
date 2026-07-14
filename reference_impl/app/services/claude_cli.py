@@ -12,6 +12,7 @@ from pathlib import Path
 import psutil
 
 from app.models import AgentEvent, RunProfile, Workspace
+from app.observability.metrics import metrics
 from app.services.event_parser import StreamEventParser, redact
 
 EventSink = Callable[[AgentEvent], Awaitable[None]]
@@ -64,6 +65,16 @@ class ClaudeCliProvider:
         self.config = config
         self.parser = StreamEventParser()
         self._processes: dict[str, asyncio.subprocess.Process] = {}
+
+    @property
+    def processes_running(self) -> int:
+        return len(self._processes)
+
+    def running_job_ids(self) -> list[str]:
+        """job_ids with a live subprocess right now - used by the admin status
+        endpoint (docs/13 GOAL 10) to cross-check against jobs the DB still
+        considers 'running' and flag orphaned/stale processes."""
+        return list(self._processes.keys())
 
     def resolve_executable(self) -> list[str]:
         """Return the argv prefix used to invoke the CLI.
@@ -192,6 +203,7 @@ class ClaudeCliProvider:
                     if not line:
                         break
                     total_bytes += len(line)
+                    metrics.output_bytes_total.inc(amount=len(line))
                     if total_bytes > profile.max_output_bytes:
                         raise ClaudeCliError("OUTPUT_LIMIT_EXCEEDED")
                     raw, events = self.parser.parse_line(line)

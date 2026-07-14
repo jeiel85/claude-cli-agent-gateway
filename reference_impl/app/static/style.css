@@ -13,6 +13,12 @@
 
 * { box-sizing: border-box; }
 
+/* An author-stylesheet `display` rule (e.g. `.composer { display: flex }`) beats
+   the browser's default `[hidden] { display: none }` UA rule on a cascade tie,
+   so any element that is both `hidden` and flex/grid-styled would otherwise stay
+   visible. This makes `hidden` win unconditionally, as JS toggling it expects. */
+[hidden] { display: none !important; }
+
 body {
   margin: 0;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -179,4 +185,75 @@ button.danger {
 #uncertainties-list li {
   font-size: 0.85rem;
   margin-bottom: 0.3rem;
+}
+
+.login-screen {
+  max-width: 320px;
+  margin: 3rem auto;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.login-screen h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.login-error {
+  color: var(--danger);
+  font-size: 0.85rem;
+  min-height: 1.1em;
+}
+
+button.link-button,
+a.link-button {
+  background: none;
+  color: var(--muted);
+  padding: 0.3rem 0.5rem;
+  font-weight: 400;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.admin-layout {
+  grid-template-columns: 1fr;
+  max-width: 720px;
+}
+
+.admin-panel h2,
+.admin-panel h3 {
+  margin: 0.75rem 0 0.25rem;
+  font-size: 0.95rem;
+}
+
+.admin-summary {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.15rem 0.75rem;
+  margin: 0;
+}
+
+.admin-summary dt {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.admin-summary dd {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.admin-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.85rem;
 }

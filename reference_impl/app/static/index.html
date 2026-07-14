@@ -10,9 +10,21 @@
   <header class="app-header">
     <h1>Claude CLI Agent Gateway</h1>
     <span id="agent-status" class="badge badge-unknown">확인 중…</span>
+    <a href="/admin.html" class="link-button">Admin</a>
+    <button id="logout-btn" type="button" class="link-button" hidden>로그아웃</button>
   </header>
 
-  <main class="layout">
+  <section class="login-screen" id="login-screen" hidden>
+    <h2>로그인</h2>
+    <label for="login-password">비밀번호</label>
+    <input id="login-password" type="password" autocomplete="current-password" />
+    <div class="composer-actions">
+      <button id="login-btn" type="button">로그인</button>
+    </div>
+    <div id="login-error" class="login-error"></div>
+  </section>
+
+  <main class="layout" id="app-main" hidden>
     <section class="composer" id="composer">
       <label for="workspace-select">Workspace</label>
       <select id="workspace-select"></select>

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Claude CLI Agent Gateway — Admin</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="app-header">
+    <h1>Admin</h1>
+    <a href="/" class="link-button">← 메인으로</a>
+  </header>
+
+  <main class="layout admin-layout">
+    <div id="admin-unauthorized" class="composer" hidden>
+      로그인이 필요합니다. <a href="/">메인 화면</a>에서 먼저 로그인하세요.
+    </div>
+
+    <section class="composer admin-panel" id="admin-panel" hidden>
+      <h2>상태</h2>
+      <dl id="status-summary" class="admin-summary"></dl>
+
+      <h3>실행 중인 작업</h3>
+      <ul id="running-jobs" class="admin-list"></ul>
+
+      <h3>최근 실패</h3>
+      <ul id="recent-errors" class="admin-list"></ul>
+
+      <h3>Workspace 검증</h3>
+      <ul id="workspace-status" class="admin-list"></ul>
+
+      <h3>Stale 프로세스</h3>
+      <ul id="stale-processes" class="admin-list"></ul>
+
+      <h3>백업</h3>
+      <button id="backup-btn" type="button">지금 백업</button>
+      <div id="backup-result"></div>
+    </section>
+  </main>
+
+  <script src="/admin.js"></script>
+</body>
+</html>

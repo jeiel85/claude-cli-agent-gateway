@@ -7,6 +7,12 @@ const TERMINAL_STATUSES = new Set([
 
 const el = {
   agentStatus: document.getElementById("agent-status"),
+  logoutBtn: document.getElementById("logout-btn"),
+  loginScreen: document.getElementById("login-screen"),
+  loginPassword: document.getElementById("login-password"),
+  loginBtn: document.getElementById("login-btn"),
+  loginError: document.getElementById("login-error"),
+  appMain: document.getElementById("app-main"),
   workspaceSelect: document.getElementById("workspace-select"),
   profileSelect: document.getElementById("profile-select"),
   questionInput: document.getElementById("question-input"),
@@ -27,6 +33,73 @@ const el = {
 
 let currentJobId = null;
 let eventSource = null;
+
+// GOAL 9: double-submit CSRF cookie (see app/main.py require_csrf). The cookie
+// is intentionally not HttpOnly so this can read it and echo it as a header.
+function getCsrfToken() {
+  const match = document.cookie.match(/(?:^|; )csrf_token=([^;]*)/);
+  return match ? decodeURIComponent(match[1]) : "";
+}
+
+function showLoginScreen(message) {
+  if (eventSource) {
+    eventSource.close();
+    eventSource = null;
+  }
+  el.loginScreen.hidden = false;
+  el.appMain.hidden = true;
+  el.logoutBtn.hidden = true;
+  el.loginError.textContent = message || "";
+}
+
+async function showAppMain() {
+  el.loginScreen.hidden = true;
+  el.appMain.hidden = false;
+  el.logoutBtn.hidden = false;
+  await loadWorkspaces();
+  await recoverActiveJob();
+}
+
+async function checkSession() {
+  const resp = await fetch("/api/v1/auth/session");
+  const data = await resp.json();
+  if (data.auth_enabled && !data.authenticated) {
+    showLoginScreen();
+    return;
+  }
+  await showAppMain();
+}
+
+async function submitLogin() {
+  const password = el.loginPassword.value;
+  if (!password) return;
+  el.loginBtn.disabled = true;
+  el.loginError.textContent = "";
+  try {
+    const resp = await fetch("/api/v1/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password }),
+    });
+    if (!resp.ok) {
+      el.loginError.textContent = "비밀번호가 올바르지 않습니다.";
+      return;
+    }
+    el.loginPassword.value = "";
+    await showAppMain();
+  } finally {
+    el.loginBtn.disabled = false;
+  }
+}
+
+async function logout() {
+  await fetch("/api/v1/auth/logout", {
+    method: "POST",
+    headers: { "X-CSRF-Token": getCsrfToken() },
+  });
+  clearActiveJob();
+  showLoginScreen();
+}
 
 function escapeHtml(text) {
   return text
@@ -154,6 +227,10 @@ function renderFinalJob(job) {
 
 async function fetchAndRenderFinalJob(jobId) {
   const resp = await fetch(`/api/v1/jobs/${jobId}`);
+  if (resp.status === 401) {
+    showLoginScreen("세션이 만료되었습니다. 다시 로그인해주세요.");
+    return;
+  }
   if (!resp.ok) return;
   const job = await resp.json();
   renderFinalJob(job);
@@ -224,10 +301,14 @@ async function submitQuestion() {
 
   const resp = await fetch("/api/v1/jobs", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": getCsrfToken() },
     body: JSON.stringify({ workspace_id: workspaceId, question, profile }),
   });
 
+  if (resp.status === 401) {
+    showLoginScreen("세션이 만료되었습니다. 다시 로그인해주세요.");
+    return;
+  }
   if (!resp.ok) {
     const body = await resp.json().catch(() => ({}));
     setComposerDisabled(false);
@@ -250,7 +331,10 @@ async function submitQuestion() {
 
 async function cancelCurrentJob() {
   if (!currentJobId) return;
-  await fetch(`/api/v1/jobs/${currentJobId}/cancel`, { method: "POST" });
+  await fetch(`/api/v1/jobs/${currentJobId}/cancel`, {
+    method: "POST",
+    headers: { "X-CSRF-Token": getCsrfToken() },
+  });
 }
 
 async function recoverActiveJob() {
@@ -258,6 +342,10 @@ async function recoverActiveJob() {
   if (!stored) return;
   currentJobId = stored.jobId;
   const resp = await fetch(`/api/v1/jobs/${stored.jobId}`);
+  if (resp.status === 401) {
+    showLoginScreen("세션이 만료되었습니다. 다시 로그인해주세요.");
+    return;
+  }
   if (!resp.ok) {
     clearActiveJob();
     return;
@@ -277,5 +365,10 @@ async function recoverActiveJob() {
 
 el.submitBtn.addEventListener("click", submitQuestion);
 el.cancelBtn.addEventListener("click", cancelCurrentJob);
+el.loginBtn.addEventListener("click", submitLogin);
+el.loginPassword.addEventListener("keydown", (evt) => {
+  if (evt.key === "Enter") submitLogin();
+});
+el.logoutBtn.addEventListener("click", logout);
 
-loadWorkspaces().then(recoverActiveJob);
+checkSession();

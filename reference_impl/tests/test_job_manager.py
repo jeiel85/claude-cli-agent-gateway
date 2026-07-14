@@ -134,6 +134,63 @@ async def test_failed_job_records_error_code(
         await manager.db.close()
 
 
+async def _wait_for_run_dir_removed(run_dir: Path, timeout_seconds: float = 5.0) -> None:
+    # The terminal DB status is written (see _cancel_running/_store_result)
+    # *before* _run_job's `finally` block removes run_dir - the two happen
+    # within the same coroutine but with await-yields in between (another db
+    # write, heartbeat_task teardown), so an external observer can see the
+    # terminal status while the directory still briefly exists.
+    async def poll() -> None:
+        while True:
+            if not await asyncio.to_thread(run_dir.exists):
+                return
+            await asyncio.sleep(0.05)
+
+    await asyncio.wait_for(poll(), timeout=timeout_seconds)
+
+
+async def test_run_directory_is_removed_after_job_completes(
+    tmp_path: Path, write_fake_claude: WriteFakeClaude
+) -> None:
+    """docs/03_RUNTIME_SEQUENCE.md #2 step 12 ("민감 임시파일을 정리합니다"):
+    the per-job run directory (system prompt file, CLI subprocess cwd) must not
+    accumulate forever - docs/13 GOAL 10's "임시 파일 누수 없음" criterion."""
+    manager = _make_manager(tmp_path, write_fake_claude("normal"))
+    await manager.start()
+    try:
+        job = await manager.submit(workspace_id="ws", question="q?", profile="standard")
+        run_dir = tmp_path / "data" / "runs" / job.id
+        await _wait_for_terminal(manager, job.id)
+        await _wait_for_run_dir_removed(run_dir)
+    finally:
+        await manager.db.close()
+
+
+async def test_run_directory_is_removed_after_job_is_cancelled(
+    tmp_path: Path, write_fake_claude: WriteFakeClaude
+) -> None:
+    manager = _make_manager(tmp_path, write_fake_claude("hang"), timeout_seconds=30.0)
+    await manager.start()
+    try:
+        job = await manager.submit(workspace_id="ws", question="q?", profile="standard")
+        run_dir = tmp_path / "data" / "runs" / job.id
+
+        async def wait_running() -> None:
+            while True:
+                current = await manager.get_job(job.id)
+                if current and current.status == JobStatus.RUNNING:
+                    return
+                await asyncio.sleep(0.05)
+
+        await asyncio.wait_for(wait_running(), timeout=5.0)
+        assert run_dir.exists()  # confirm it exists while running, not just trivially absent
+        await manager.cancel(job.id)
+        await _wait_for_terminal(manager, job.id, timeout_seconds=10.0)
+        await _wait_for_run_dir_removed(run_dir)
+    finally:
+        await manager.db.close()
+
+
 async def test_cancel_running_job(tmp_path: Path, write_fake_claude: WriteFakeClaude) -> None:
     manager = _make_manager(tmp_path, write_fake_claude("hang"), timeout_seconds=30.0)
     await manager.start()

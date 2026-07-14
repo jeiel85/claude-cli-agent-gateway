@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import shutil
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -19,6 +20,7 @@ from app.models import (
     RunProfile,
     Workspace,
 )
+from app.observability.metrics import metrics
 from app.security.workspace_policy import WorkspacePolicyError, validate_workspace
 from app.services.claude_cli import ClaudeCliError, ClaudeCliProvider
 from app.services.result_contract import (
@@ -142,13 +144,14 @@ class JobManager:
         await self.db.insert_job(row)
         await self._emit(job_id, "job.queued", {})
         await self.queue.put(job_id)
+        metrics.jobs_created_total.inc()
         return JobRecord.from_row(row)
 
     async def queue_position(self, job_id: str) -> int | None:
         row = await self.db.get_job(job_id)
         if not row or row["status"] != JobStatus.QUEUED:
             return None
-        return await self.db.queue_position(row["created_at"])
+        return await self.db.queue_position(job_id, row["created_at"])
 
     async def get_job(self, job_id: str, user_id: str = OWNER_USER_ID) -> JobRecord | None:
         row = await self.db.get_job(job_id, user_id)
@@ -161,6 +164,7 @@ class JobManager:
         if row["status"] == JobStatus.QUEUED:
             await self.db.update_job(job_id, status=JobStatus.CANCELLED, finished_at=_now())
             await self._emit(job_id, "job.cancelled", {})
+            metrics.jobs_cancelled_total.inc()
         elif row["status"] == JobStatus.RUNNING:
             await self.db.update_job(job_id, status=JobStatus.CANCELLING)
             await self.provider.cancel(job_id)
@@ -218,6 +222,11 @@ class JobManager:
             await self._fail(job_id, "WORKSPACE_ACCESS_DENIED", str(exc))
             return
 
+        run_start = datetime.now(UTC)
+        metrics.job_wait_seconds.observe(
+            max((run_start - datetime.fromisoformat(row["created_at"])).total_seconds(), 0.0)
+        )
+
         await self.db.update_job(
             job_id, status=JobStatus.RUNNING, started_at=_now(),
             heartbeat_at=_now(), worker_id=self.worker_id,
@@ -230,6 +239,10 @@ class JobManager:
         prompt_file.write_text(load_system_prompt(), encoding="utf-8")
 
         async def sink(event: AgentEvent) -> None:
+            if event.type == "job.warning" and event.payload.get("code") == "NON_JSON_STDOUT":
+                metrics.stream_parse_errors_total.inc()
+            elif event.type == "tool.started":
+                metrics.tool_calls_total.inc(str(event.payload.get("tool") or "unknown"))
             await self._emit(job_id, event.type, event.payload)
 
         heartbeat_task = asyncio.create_task(self._heartbeat_loop(job_id))
@@ -266,11 +279,17 @@ class JobManager:
                 await self._fail(job_id, "AGENT_TIMEOUT", "server shutdown while this job was running")
             raise
         finally:
+            metrics.job_run_seconds.observe((datetime.now(UTC) - run_start).total_seconds())
             heartbeat_task.cancel()
             try:
                 await heartbeat_task
             except asyncio.CancelledError:
                 pass
+            # docs/03_RUNTIME_SEQUENCE.md #2 step 12 "민감 임시파일을 정리합니다":
+            # the run directory (system prompt file, and the CLI subprocess's own
+            # cwd - anything it might have written there despite the tool
+            # deny-list) must not accumulate forever across every job ever run.
+            await asyncio.to_thread(shutil.rmtree, run_dir, ignore_errors=True)
 
     async def _store_result(self, job_id: str, workspace: Workspace, result_text: str) -> None:
         try:
@@ -282,6 +301,7 @@ class JobManager:
                 job_id, status=JobStatus.COMPLETED_WITH_UNSTRUCTURED_RESULT,
                 finished_at=_now(), exit_code=0, raw_result_text=result_text,
             )
+            metrics.jobs_completed_total.inc()
             logger.warning(
                 "result failed schema validation", extra={"job_id": job_id, "reason": str(exc)}
             )
@@ -296,6 +316,7 @@ class JobManager:
             job_id, status=JobStatus.COMPLETED, finished_at=_now(), exit_code=0,
             raw_result_text=result_text, result_json=json.dumps(parsed, ensure_ascii=False),
         )
+        metrics.jobs_completed_total.inc()
 
     async def _is_cancelling(self, job_id: str) -> bool:
         row = await self.db.get_job(job_id)
@@ -304,8 +325,10 @@ class JobManager:
     async def _cancel_running(self, job_id: str) -> None:
         await self.db.update_job(job_id, status=JobStatus.CANCELLED, finished_at=_now())
         await self._emit(job_id, "job.cancelled", {})
+        metrics.jobs_cancelled_total.inc()
 
     async def _fail(self, job_id: str, code: str, detail: str, *, emit: bool = True) -> None:
+        metrics.jobs_failed_total.inc(code)
         await self.db.update_job(
             job_id, status=JobStatus.FAILED, error_code=code,
             error_detail_redacted=detail[:4000], finished_at=_now(),

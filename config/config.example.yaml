@@ -5,6 +5,10 @@ app:
   bind_port: 8080
   data_dir: C:/ProgramData/AgentGateway/data
   log_level: INFO
+  # Optional: also rotate JSON logs to <log_dir>/gateway.log (daily, kept for
+  # retention.diagnostics_days). Omit to rely solely on a service wrapper's own
+  # stdout/stderr rotation (docs/10_WINDOWS_DEPLOYMENT.md #3).
+  log_dir: C:/ProgramData/AgentGateway/logs
 
 agent:
   provider: claude_cli
@@ -54,6 +58,27 @@ retention:
   attachments_hours: 24
   content_days: 30
   diagnostics_days: 7
+  metadata_days: 90
+  cleanup_interval_hours: 6
+  backup_keep_count: 7
+
+auth:
+  enabled: true
+  session_ttl_hours: 12
+  cookie_name: agent_gateway_session
+  cookie_secure: true
+
+observability:
+  # Optional bearer token for /metrics (Prometheus scrapers can't do the owner
+  # cookie login). Leave unset to serve /metrics without auth and instead
+  # restrict who can reach it at the reverse proxy - see config/Caddyfile.example.
+  metrics_token: null
 
 # Secret values must not be placed here.
 # Inject CLAUDE_CODE_OAUTH_TOKEN from Windows Credential Manager or another secret store.
+# Same rule for auth.owner_password_hash: set it only via the
+# AGENT_GATEWAY_AUTH__OWNER_PASSWORD_HASH environment variable (generate one with
+# `python -m app.security.hash_password`). The server refuses to start with
+# auth.enabled=true and no hash configured.
+# observability.metrics_token, if set, follows the same rule:
+# AGENT_GATEWAY_OBSERVABILITY__METRICS_TOKEN, never in this file.

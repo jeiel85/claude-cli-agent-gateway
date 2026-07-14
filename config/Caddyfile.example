@@ -1,0 +1,27 @@
+# Reverse proxy example for LAN deployment (docs/10_WINDOWS_DEPLOYMENT.md #4,
+# docs/07_SECURITY_MODEL.md #5). The app always binds to 127.0.0.1 (see
+# app.bind_host in config.example.yaml); Caddy is what terminates TLS and is the
+# only process that listens on a LAN-reachable address.
+#
+# Replace the hostname with your internal DNS name and point Caddy at your
+# internal CA / cert, or let Caddy's automatic HTTPS handle a publicly
+# resolvable name. Do not port-forward this to the internet (docs/07 #5).
+
+agent.internal.example {
+    reverse_proxy 127.0.0.1:8080
+    encode zstd gzip
+
+    # IP allowlist is a supporting control only - auth.enabled (GOAL 9) is the
+    # actual access boundary. Narrow this to your LAN subnet if you can.
+    # @not_allowed not remote_ip 10.0.0.0/24
+    # abort @not_allowed
+
+    # /metrics has no cookie session (Prometheus can't log in) - if you leave
+    # observability.metrics_token unset, restrict the path to your monitoring
+    # host/subnet here instead (docs/11_OBSERVABILITY_AND_OPERATIONS.md #2).
+    # @metrics_blocked {
+    #     path /metrics
+    #     not remote_ip 10.0.0.50
+    # }
+    # abort @metrics_blocked
+}

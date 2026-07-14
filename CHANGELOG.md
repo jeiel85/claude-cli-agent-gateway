@@ -2,6 +2,28 @@
 
 이 프로젝트는 [Semantic Versioning](https://semver.org/lang/ko/)을 따릅니다.
 
+## [Unreleased]
+
+### Added
+
+- `reference_impl/` — GOAL 9 구현 (Authentication and LAN Deployment):
+  - owner 비밀번호 로그인(PBKDF2-SHA256 해시), SQLite `sessions` 테이블 기반 서버측 세션(즉시 로그아웃/폐기 가능)
+  - `HttpOnly`+`Secure`+`SameSite=Strict` 세션 쿠키, double-submit CSRF 쿠키/헤더
+  - `auth.enabled=true`(기본값)일 때 시크릿 누락 시, `auth.enabled=false`일 때 non-loopback bind_host이면 기동 자체를 거부하는 fail-closed 검증
+  - `python -m app.main` 진입점(설정된 `app.bind_host`/`app.bind_port`로 실제 기동) 추가, README에 권장 실행 방법으로 문서화
+  - Web UI 로그인 폼/로그아웃, `config/Caddyfile.example`(리버스 프록시 예시)
+- `reference_impl/` — GOAL 10 구현 (Operations Hardening):
+  - Prometheus text exposition 형식 `/metrics`(선택적 bearer token), `/health/ready`
+  - `/api/v1/admin/status`, `/api/v1/admin/backup`(SQLite `VACUUM INTO` + 보관 개수 정리)과 `/admin.html` 관리자 화면
+  - 보존 정책 백그라운드 정리(진단 7일/콘텐츠 30일/메타데이터 90일 3단계 cutoff, 만료 세션 정리)
+  - 선택적 로그 파일 로테이션(`app.log_dir`)
+  - job 실행 디렉터리(`data_dir/runs/<job_id>/`) 정리를 각 job 종료 시점에 수행하도록 추가(기존에 누락되어 있던 GOAL 0-8 시점의 임시파일 누수를 이번에 해소)
+- `reference_impl/` — GOAL 11 구현 (Optional Read-only MCP, 범위 축소): `app/security/sql_guard.py`에 SELECT/WITH SELECT-only SQL 방어 계층(주석·문자열 리터럴 인식, 다중 문장·EXECUTE BLOCK/DDL/DML 차단)을 구현·테스트. 실제 Firebird 드라이버 연결은 `ReadonlyDbConnection` Protocol 뒤에 미구현 상태로 남겨둠 (`reference_impl/README.md`의 GOAL 11 절 참고).
+
+### Fixed
+
+- `Database.queue_position()`이 두 job의 `created_at`이 (Windows 시계 해상도 등으로) 동일할 때 순번을 잘못 계산하던 버그를 SQLite `rowid` 기반 tie-break로 수정.
+
 ## [0.1.0] - 2026-07-14
 
 ### Added

@@ -13,12 +13,28 @@ import app.config as config_module
 from app.config import (
     AgentSettings,
     AppMeta,
+    AuthSettings,
     ClaudeSettings,
     QueueSettings,
     Settings,
     WorkspaceSettings,
 )
+from app.security.auth import hash_password
 from tests.conftest import WriteFakeClaude
+
+TEST_PASSWORD = "correct-horse-battery-staple"
+
+
+def _login(client: TestClient) -> None:
+    """Every route these tests exercise now sits behind GOAL 9 auth (see
+    app.main.require_auth/require_csrf) - log in once and keep the session +
+    CSRF cookies for the rest of the client's requests, mirroring what the
+    real Web UI does in app/static/app.js."""
+    resp = client.post("/api/v1/auth/login", json={"password": TEST_PASSWORD})
+    assert resp.status_code == 200
+    csrf_token = client.cookies.get("csrf_token")
+    assert csrf_token
+    client.headers.update({"X-CSRF-Token": csrf_token})
 
 
 @pytest.fixture
@@ -35,6 +51,11 @@ def api_client(
             app=AppMeta(data_dir=str(tmp_path / "data")),
             agent=AgentSettings(claude=ClaudeSettings(executable=str(script), minimum_version="0.0.0")),
             workspaces=(WorkspaceSettings(id="ws", name="Test WS", roots=(str(workspace_root),)),),
+            # cookie_secure=False: TestClient talks plain http://testserver, and a
+            # Secure-flagged cookie would never be resent over that by design.
+            auth=AuthSettings(
+                owner_password_hash=hash_password(TEST_PASSWORD), cookie_secure=False
+            ),
         )
 
     monkeypatch.setattr(config_module, "load_settings", _test_settings)
@@ -43,6 +64,7 @@ def api_client(
     importlib.reload(main_module)
 
     with TestClient(main_module.app) as client:
+        _login(client)
         yield client
 
 
@@ -62,6 +84,11 @@ def api_client_hang_queue1(
             agent=AgentSettings(claude=ClaudeSettings(executable=str(script), minimum_version="0.0.0")),
             queue=QueueSettings(max_queued=1, max_concurrency=1),
             workspaces=(WorkspaceSettings(id="ws", name="Test WS", roots=(str(workspace_root),)),),
+            # cookie_secure=False: TestClient talks plain http://testserver, and a
+            # Secure-flagged cookie would never be resent over that by design.
+            auth=AuthSettings(
+                owner_password_hash=hash_password(TEST_PASSWORD), cookie_secure=False
+            ),
         )
 
     monkeypatch.setattr(config_module, "load_settings", _test_settings)
@@ -70,6 +97,7 @@ def api_client_hang_queue1(
     importlib.reload(main_module)
 
     with TestClient(main_module.app) as client:
+        _login(client)
         yield client
 
 
@@ -127,6 +155,13 @@ def test_web_ui_static_assets_are_served(api_client: TestClient) -> None:
     assert js.status_code == 200
     css = api_client.get("/style.css")
     assert css.status_code == 200
+
+
+def test_admin_ui_static_assets_are_served(api_client: TestClient) -> None:
+    html = api_client.get("/admin.html")
+    assert html.status_code == 200
+    js = api_client.get("/admin.js")
+    assert js.status_code == 200
 
 
 def test_api_routes_are_not_shadowed_by_the_static_mount(api_client: TestClient) -> None:
