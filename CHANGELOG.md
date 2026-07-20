@@ -20,6 +20,12 @@
   - job 실행 디렉터리(`data_dir/runs/<job_id>/`) 정리를 각 job 종료 시점에 수행하도록 추가(기존에 누락되어 있던 GOAL 0-8 시점의 임시파일 누수를 이번에 해소)
 - `reference_impl/` — GOAL 11 구현 (Optional Read-only MCP, 범위 축소): `app/security/sql_guard.py`에 SELECT/WITH SELECT-only SQL 방어 계층(주석·문자열 리터럴 인식, 다중 문장·EXECUTE BLOCK/DDL/DML 차단)을 구현·테스트. 실제 Firebird 드라이버 연결은 `ReadonlyDbConnection` Protocol 뒤에 미구현 상태로 남겨둠 (`reference_impl/README.md`의 GOAL 11 절 참고).
 
+### Changed
+
+- 최상위 `README.md`의 구현 상태를 실제 코드와 동기화: `GOAL 0~8 구현` → `GOAL 0~10 구현`, GOAL 9/10 산출물 항목 추가, GOAL 11은 "미착수"가 아니라 **SQL 방어 계층만 구현**으로 정정. 사실과 달라진 "인증 없음 — `bind_host`를 `127.0.0.1` 밖으로 열지 마세요" 경고를 삭제하고, 남은 한계를 실제 두 항목(GOAL 11 실제 DB 연결, 24시간 soak test)으로 교체.
+- 최상위 `README.md`의 "중요한 운영 경계" 절이 금지 사항만 서술하던 것을 허용 범위와 함께 명시하도록 보강: 구독 소유자 본인이 자기 자격증명으로 자기 요청만 실행하는 사용은 Anthropic이 말하는 "ordinary, individual usage"에 해당해 허용되고, 금지되는 것은 제3자 요청을 개인 Free/Pro/Max 자격증명으로 중계하는 것임을 공식 문서(Claude Code — Legal and compliance) 링크와 함께 구분. 판정 기준이 서버·웹 UI 유무가 아니라 요청 주체와 자격증명의 관계임을 추가.
+- `MANIFEST.json`을 현재 추적 파일 기준으로 재생성(32 → 72 항목). 초기 커밋 이후 한 번도 갱신되지 않아 실제 저장소 내용과 어긋나 있었음. 생성 규칙은 초기 커밋에서 역산: 추적 파일 전체에서 `.gitignore`와 자기 자신을 제외하고, `bytes`는 워킹트리 크기가 아니라 git blob 크기(LF 정규화 — `core.autocrlf=true` 환경에서 둘이 다름)를 사용. 기존 32개 중 21개가 바이트 단위로 동일하게 재현됨.
+
 ### Fixed
 
 - `Database.queue_position()`이 두 job의 `created_at`이 (Windows 시계 해상도 등으로) 동일할 때 순번을 잘못 계산하던 버그를 SQLite `rowid` 기반 tie-break로 수정.
