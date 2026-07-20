@@ -1,11 +1,23 @@
 [
   {
+    "path": "CHANGELOG.md",
+    "bytes": 5418
+  },
+  {
+    "path": "LICENSE",
+    "bytes": 1066
+  },
+  {
     "path": "README.md",
-    "bytes": 2682
+    "bytes": 5004
+  },
+  {
+    "path": "config/Caddyfile.example",
+    "bytes": 1168
   },
   {
     "path": "config/config.example.yaml",
-    "bytes": 1258
+    "bytes": 2366
   },
   {
     "path": "docs/00_EXECUTIVE_SUMMARY.md",
@@ -77,27 +89,71 @@
   },
   {
     "path": "reference_impl/README.md",
-    "bytes": 446
+    "bytes": 9277
   },
   {
     "path": "reference_impl/app/__init__.py",
     "bytes": 0
   },
   {
+    "path": "reference_impl/app/config.py",
+    "bytes": 5329
+  },
+  {
+    "path": "reference_impl/app/db.py",
+    "bytes": 10696
+  },
+  {
+    "path": "reference_impl/app/idgen.py",
+    "bytes": 553
+  },
+  {
+    "path": "reference_impl/app/logging_config.py",
+    "bytes": 2237
+  },
+  {
     "path": "reference_impl/app/main.py",
-    "bytes": 3291
+    "bytes": 18208
   },
   {
     "path": "reference_impl/app/models.py",
-    "bytes": 969
+    "bytes": 1776
+  },
+  {
+    "path": "reference_impl/app/observability/__init__.py",
+    "bytes": 0
+  },
+  {
+    "path": "reference_impl/app/observability/health.py",
+    "bytes": 1774
+  },
+  {
+    "path": "reference_impl/app/observability/metrics.py",
+    "bytes": 5176
   },
   {
     "path": "reference_impl/app/security/__init__.py",
     "bytes": 0
   },
   {
+    "path": "reference_impl/app/security/auth.py",
+    "bytes": 1781
+  },
+  {
+    "path": "reference_impl/app/security/hash_password.py",
+    "bytes": 626
+  },
+  {
+    "path": "reference_impl/app/security/session_store.py",
+    "bytes": 1674
+  },
+  {
+    "path": "reference_impl/app/security/sql_guard.py",
+    "bytes": 4883
+  },
+  {
     "path": "reference_impl/app/security/workspace_policy.py",
-    "bytes": 1262
+    "bytes": 3316
   },
   {
     "path": "reference_impl/app/services/__init__.py",
@@ -105,23 +161,127 @@
   },
   {
     "path": "reference_impl/app/services/claude_cli.py",
-    "bytes": 6403
+    "bytes": 10664
   },
   {
     "path": "reference_impl/app/services/event_parser.py",
-    "bytes": 2069
+    "bytes": 4331
   },
   {
     "path": "reference_impl/app/services/job_manager.py",
-    "bytes": 4459
+    "bytes": 14364
+  },
+  {
+    "path": "reference_impl/app/services/readonly_mcp.py",
+    "bytes": 2357
+  },
+  {
+    "path": "reference_impl/app/services/result_contract.py",
+    "bytes": 3256
+  },
+  {
+    "path": "reference_impl/app/services/retention.py",
+    "bytes": 1387
+  },
+  {
+    "path": "reference_impl/app/static/admin.html",
+    "bytes": 1285
+  },
+  {
+    "path": "reference_impl/app/static/admin.js",
+    "bytes": 4073
+  },
+  {
+    "path": "reference_impl/app/static/app.js",
+    "bytes": 11983
+  },
+  {
+    "path": "reference_impl/app/static/index.html",
+    "bytes": 2628
+  },
+  {
+    "path": "reference_impl/app/static/style.css",
+    "bytes": 4487
+  },
+  {
+    "path": "reference_impl/mcp/firebird_readonly.py",
+    "bytes": 4302
+  },
+  {
+    "path": "reference_impl/prompts/code-analysis/v1/result-schema.json",
+    "bytes": 1556
+  },
+  {
+    "path": "reference_impl/prompts/code-analysis/v1/system.md",
+    "bytes": 2107
   },
   {
     "path": "reference_impl/pyproject.toml",
-    "bytes": 340
+    "bytes": 734
+  },
+  {
+    "path": "reference_impl/tests/__init__.py",
+    "bytes": 0
+  },
+  {
+    "path": "reference_impl/tests/conftest.py",
+    "bytes": 1013
+  },
+  {
+    "path": "reference_impl/tests/fake_claude.py",
+    "bytes": 4173
+  },
+  {
+    "path": "reference_impl/tests/test_admin_api.py",
+    "bytes": 6150
+  },
+  {
+    "path": "reference_impl/tests/test_auth.py",
+    "bytes": 9733
+  },
+  {
+    "path": "reference_impl/tests/test_claude_cli.py",
+    "bytes": 4475
   },
   {
     "path": "reference_impl/tests/test_event_parser.py",
-    "bytes": 595
+    "bytes": 3334
+  },
+  {
+    "path": "reference_impl/tests/test_http_api.py",
+    "bytes": 10391
+  },
+  {
+    "path": "reference_impl/tests/test_job_manager.py",
+    "bytes": 12426
+  },
+  {
+    "path": "reference_impl/tests/test_metrics.py",
+    "bytes": 2566
+  },
+  {
+    "path": "reference_impl/tests/test_process_runner.py",
+    "bytes": 6740
+  },
+  {
+    "path": "reference_impl/tests/test_readonly_mcp.py",
+    "bytes": 3960
+  },
+  {
+    "path": "reference_impl/tests/test_result_contract.py",
+    "bytes": 3821
+  },
+  {
+    "path": "reference_impl/tests/test_retention.py",
+    "bytes": 4968
+  },
+  {
+    "path": "reference_impl/tests/test_sql_guard.py",
+    "bytes": 4171
+  },
+  {
+    "path": "reference_impl/tests/test_workspace_policy.py",
+    "bytes": 3552
   },
   {
     "path": "schemas/agent-result.schema.json",
