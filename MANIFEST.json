@@ -1,7 +1,11 @@
 [
   {
+    "path": ".github/workflows/manifest.yml",
+    "bytes": 633
+  },
+  {
     "path": "CHANGELOG.md",
-    "bytes": 5418
+    "bytes": 6206
   },
   {
     "path": "LICENSE",
@@ -286,5 +290,9 @@
   {
     "path": "schemas/agent-result.schema.json",
     "bytes": 1555
+  },
+  {
+    "path": "scripts/gen_manifest.py",
+    "bytes": 4956
   }
 ]
