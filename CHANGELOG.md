@@ -20,6 +20,9 @@
   - job 실행 디렉터리(`data_dir/runs/<job_id>/`) 정리를 각 job 종료 시점에 수행하도록 추가(기존에 누락되어 있던 GOAL 0-8 시점의 임시파일 누수를 이번에 해소)
 - `reference_impl/` — GOAL 11 구현 (Optional Read-only MCP, 범위 축소): `app/security/sql_guard.py`에 SELECT/WITH SELECT-only SQL 방어 계층(주석·문자열 리터럴 인식, 다중 문장·EXECUTE BLOCK/DDL/DML 차단)을 구현·테스트. 실제 Firebird 드라이버 연결은 `ReadonlyDbConnection` Protocol 뒤에 미구현 상태로 남겨둠 (`reference_impl/README.md`의 GOAL 11 절 참고).
 
+- `scripts/gen_manifest.py` — `MANIFEST.json` 생성·검증 스크립트. git 인덱스의 추적 파일에서 `.gitignore`와 자기 자신을 제외하고, `bytes`는 워킹트리 크기가 아니라 git blob 크기(LF 정규화)를 사용합니다. `--check`는 재생성 결과를 커밋된 파일과 비교해 어긋난 항목(`+` 누락 / `-` 추적 해제 / `~` 크기 변경 / 순서·형식 차이)을 출력하고 exit 1로 종료합니다.
+- `.github/workflows/manifest.yml` — 저장소의 첫 CI 워크플로. push(`main`)와 pull request에서 `gen_manifest.py --check`를 실행해 `MANIFEST.json`이 추적 파일과 어긋난 채로 머지되는 것을 막습니다. 스크립트가 표준 라이브러리만 사용하므로 의존성 설치 단계가 없습니다.
+
 ### Changed
 
 - 최상위 `README.md`의 구현 상태를 실제 코드와 동기화: `GOAL 0~8 구현` → `GOAL 0~10 구현`, GOAL 9/10 산출물 항목 추가, GOAL 11은 "미착수"가 아니라 **SQL 방어 계층만 구현**으로 정정. 사실과 달라진 "인증 없음 — `bind_host`를 `127.0.0.1` 밖으로 열지 마세요" 경고를 삭제하고, 남은 한계를 실제 두 항목(GOAL 11 실제 DB 연결, 24시간 soak test)으로 교체.
